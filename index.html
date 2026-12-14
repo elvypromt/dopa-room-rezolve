@@ -34,6 +34,21 @@ button[disabled]{opacity:.6;cursor:default}
 <div id="err" role="alert"></div>
 </form>
 <script>
+// Запись заходов кабинета в базу студии. Общая часть: и для двери с кодом, и для самой комнаты.
+(function(){
+var U="https://hfdznfilctguwvhchvkn.supabase.co/rest/v1/room_events",K="sb_publishable_KWLpIXacGRNKuD02gkLlDw_X2Zhx7Xs",ROOM="rezolve";
+var g=function(s,k){try{return s.getItem(k)}catch(e){return null}},p=function(s,k,v){try{s.setItem(k,v)}catch(e){}};
+var sid=g(sessionStorage,"dsl-sid");if(!sid){sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36);p(sessionStorage,"dsl-sid",sid)}
+var ua=navigator.userAgent||"";
+var dev=(/iPhone/.test(ua)?"iPhone":/iPad/.test(ua)?"iPad":/Android/.test(ua)?(/Mobile/.test(ua)?"Android phone":"Android tablet"):/Macintosh/.test(ua)?"Mac":/Windows/.test(ua)?"Windows":/Linux/.test(ua)?"Linux":"other")
+ +" · "+(ua.indexOf("Edg/")>=0?"Edge":ua.indexOf("Chrome/")>=0?"Chrome":ua.indexOf("Firefox/")>=0?"Firefox":ua.indexOf("Safari/")>=0?"Safari":"browser");
+window.__T=function(ev,what){
+ if(g(localStorage,"dsl-room-me"))return;
+ try{fetch(U,{method:"POST",keepalive:true,headers:{apikey:K,Authorization:"Bearer "+K,"Content-Type":"application/json",Prefer:"return=minimal"},
+  body:JSON.stringify({room:ROOM,who:(g(localStorage,"dsl-room-who")||"").slice(0,40),sid:sid,ev:ev,what:String(what==null?"":what).slice(0,200),lang:navigator.language||"",device:dev})}).catch(function(){})}catch(e){}
+};
+})();
+
 const SALT="hCoeLkpViYg/XyMXsxPR+Q==",ITER=310000,APP="d/91895fe20663acd779556fd3.bin",LS="dsl-room-code";
 const norm=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,"");
 const b64=u=>{let s="";for(const x of u)s+=String.fromCharCode(x);return btoa(s)};
@@ -55,13 +70,16 @@ async function open(code,quiet){
   }catch(e){
     btn.disabled=false;btn.textContent="Open the room";
     try{localStorage.removeItem(LS)}catch(_){}
+    if(!quiet&&e.message=="code")window.__T("wrong","wrong code entered");
     if(!quiet||e.message!="code")err.textContent=e.message=="code"?"That code doesn't match. Check the studio's email.":"Could not load the room. Check the connection and try again.";
   }
 }
 document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();const v=document.getElementById("c").value;if(norm(v))open(v)});
-const h=location.hash.startsWith("#k=")?decodeURIComponent(location.hash.slice(3)):null;
+const hp={};location.hash.slice(1).split("&").forEach(x=>{const i=x.indexOf("=");if(i>0)try{hp[x.slice(0,i)]=decodeURIComponent(x.slice(i+1))}catch(e){}});
+try{if(hp.u)localStorage.setItem("dsl-room-who",hp.u.slice(0,40));if(hp.me)localStorage.setItem("dsl-room-me","1")}catch(e){}
+const h=hp.k||null;
 let saved=null;try{saved=localStorage.getItem(LS)}catch(e){}
-if(h)open(h);else if(saved)open(saved,true);
+if(h)open(h);else if(saved)open(saved,true);else window.__T("gate","code page shown");
 </script>
 </body>
 </html>
