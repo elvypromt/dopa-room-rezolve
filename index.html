@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Client room · Dopa Studio Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#FBF7F6;--ink:#2B2224;--mute:#7A6C6F;--deep:#8C6A6E;--line:#EADCDC}
+*{box-sizing:border-box}html,body{margin:0}
+body{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--paper);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+.door{width:min(420px,100%);background:#fff;border:1px solid var(--line);border-radius:20px;padding:36px 30px;text-align:center}
+.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--deep);margin:0}
+h1{font:400 34px/1.15 "Playfair Display",serif;margin:10px 0}
+p{margin:0;color:var(--mute)}
+input{width:100%;font:16px Inter,sans-serif;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 14px;margin:22px 0 12px;text-align:center;letter-spacing:.06em;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+button{width:100%;min-height:48px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:#fff;font:500 15px Inter,sans-serif;cursor:pointer}
+button[disabled]{opacity:.6;cursor:default}
+#err{min-height:22px;margin-top:10px;font-size:14px;color:#A04B55}
+</style>
+</head>
+<body>
+<form class="door" id="f">
+<p class="eyebrow">Dopa Studio Lab</p>
+<h1>Client room</h1>
+<p>Enter the code from the studio's email.</p>
+<label for="c" style="position:absolute;left:-9999px">Room code</label>
+<input id="c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code">
+<button id="b" type="submit">Open the room</button>
+<div id="err" role="alert"></div>
+</form>
+<script>
+const SALT="hCoeLkpViYg/XyMXsxPR+Q==",ITER=310000,APP="d/91895fe20663acd779556fd3.bin",LS="dsl-room-code";
+const norm=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,"");
+const b64=u=>{let s="";for(const x of u)s+=String.fromCharCode(x);return btoa(s)};
+async function open(code,quiet){
+  const btn=document.getElementById("b"),err=document.getElementById("err");
+  btn.disabled=true;btn.textContent="Opening…";err.textContent="";
+  try{
+    const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(norm(code)),"PBKDF2",false,["deriveBits"]);
+    const raw=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt:Uint8Array.from(atob(SALT),c=>c.charCodeAt(0)),iterations:ITER,hash:"SHA-256"},km,256));
+    const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+    const r=await fetch(APP);if(!r.ok)throw new Error("net");
+    const d=new Uint8Array(await r.arrayBuffer());
+    let pt;try{pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:d.slice(0,12)},k,d.slice(12))}catch(e){throw new Error("code")}
+    try{localStorage.setItem(LS,code)}catch(e){}
+    if(location.hash.startsWith("#k="))history.replaceState(null,"",location.pathname);
+    window.__RK=b64(raw);
+    const html=new TextDecoder().decode(pt).replace("<head>","<head><script>window.__RK="+JSON.stringify(window.__RK)+"<\/script>");
+    document.open();document.write(html);document.close();
+  }catch(e){
+    btn.disabled=false;btn.textContent="Open the room";
+    try{localStorage.removeItem(LS)}catch(_){}
+    if(!quiet||e.message!="code")err.textContent=e.message=="code"?"That code doesn't match. Check the studio's email.":"Could not load the room. Check the connection and try again.";
+  }
+}
+document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();const v=document.getElementById("c").value;if(norm(v))open(v)});
+const h=location.hash.startsWith("#k=")?decodeURIComponent(location.hash.slice(3)):null;
+let saved=null;try{saved=localStorage.getItem(LS)}catch(e){}
+if(h)open(h);else if(saved)open(saved,true);
+</script>
+</body>
+</html>
